@@ -1355,13 +1355,14 @@ ${risk.length ? `<table><colgroup>${sw.map((w) => `<col style="width:${w}%">`).j
   #oquvchilar .jy-btns{display:inline-flex;gap:8px;flex-wrap:wrap}
   #oquvchilar .jy-btns button{font:inherit;font-size:.88rem;font-weight:600;padding:7px 14px;border-radius:8px;border:0;cursor:pointer;color:#fff;background:var(--brand)}
   #oquvchilar .jy-btns button.jy-xl{background:#1f6b3f} #oquvchilar .jy-btns button:hover{filter:brightness(1.12)}
+  #oquvchilar .jy-btns button.jy-png{background:#fec064;color:#2a1a10} #oquvchilar .jy-btns button:disabled{opacity:.6;cursor:wait}
 </style>
 <script>
 (() => {
   const tools = document.querySelector('#oquvchilar .cn-tools');
   if (!tools) return;
   const box = document.createElement('span'); box.className = 'jy-btns';
-  box.innerHTML = '<button type="button" class="jy-xl">Excel yuklab olish</button><button type="button" class="jy-pdf">PDF yuklab olish</button>';
+  box.innerHTML = '<button type="button" class="jy-xl">Excel yuklab olish</button><button type="button" class="jy-pdf">PDF yuklab olish</button><button type="button" class="jy-png">Rasm (PNG)</button>';
   tools.appendChild(box);
 
   const ord = (a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b);
@@ -1510,6 +1511,110 @@ ${risk.length ? `<table><colgroup>${sw.map((w) => `<col style="width:${w}%">`).j
     let done = false; const once = () => { if (!done) { done = true; go(); } };
     setTimeout(once, 2000);
     setTimeout(() => { (doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve()).then(() => setTimeout(once, 150)); }, 300);
+  });
+
+  // ---------- Rasm (PNG): bitta A4 sahifaga sig'adigan rasm (Telegram uchun) ----------
+  const fontsReady = () => {
+    if (!document.getElementById('jy-fonts')) {
+      const l = document.createElement('link'); l.id = 'jy-fonts'; l.rel = 'stylesheet';
+      l.href = 'https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Roboto+Slab:wght@900&display=swap';
+      document.head.appendChild(l);
+    }
+    const want = ['900 40px "Roboto Slab"', '500 20px Montserrat', '600 20px Montserrat', '700 20px Montserrat', '800 20px Montserrat'];
+    const load = new Promise((ok) => { const l = document.getElementById('jy-fonts'); if (l.sheet) ok(); else { l.onload = ok; l.onerror = ok; } })
+      .then(() => Promise.all(want.map((f) => document.fonts.load(f).catch(() => null))));
+    return Promise.race([load, new Promise((ok) => setTimeout(ok, 2500))]);
+  };
+  const drawPng = (t) => {
+    const si = t.head.indexOf('Sinf'), ni = t.head.indexOf("O'quvchi");
+    const order = [si, ni, ...t.head.map((h, j) => j).filter((j) => j !== si && j !== ni)].filter((j) => j >= 0);
+    const fanlar = order.slice(2, -1).map((j) => t.head[j]);
+    const cls = [...new Set(t.rows.map((r) => r[si]))];
+    const sinfLabel = t.scope === 'Barcha sinflar' ? 'Barcha sinflar' : cls.length === 1 ? cls[0] + ' sinfi' : t.scope + ' sinflari';
+    const SL = '"Roboto Slab", Georgia, serif', MS = 'Montserrat, "Segoe UI", Arial, sans-serif';
+    const W = 1000, HERO = 300, TOP = HERO + 30, HH = 54, FOOT = 72, GAP = 30, n = t.rows.length;
+    const A4 = Math.round(W * 297 / 210);
+    const avail = A4 - TOP - HH - GAP - FOOT;
+    const rh = Math.max(14, Math.min(54, avail / Math.max(n, 1)));
+    const H = Math.max(A4, Math.ceil(TOP + HH + rh * n + GAP + FOOT));
+    const S = 2, cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
+    const c = cv.getContext('2d'); c.scale(S, S); c.textBaseline = 'middle';
+    const rr = (x0, y0, w, h, r) => { c.beginPath(); c.moveTo(x0 + r[0], y0); c.lineTo(x0 + w - r[1], y0); c.arcTo(x0 + w, y0, x0 + w, y0 + r[1], r[1]); c.lineTo(x0 + w, y0 + h - r[2]); c.arcTo(x0 + w, y0 + h, x0 + w - r[2], y0 + h, r[2]); c.lineTo(x0 + r[3], y0 + h); c.arcTo(x0, y0 + h, x0, y0 + h - r[3], r[3]); c.lineTo(x0, y0 + r[0]); c.arcTo(x0, y0, x0 + r[0], y0, r[0]); c.closePath(); };
+    const txt = (s, x0, y0, font, color, align = 'left', maxW = 0) => {
+      c.font = font; c.fillStyle = color; c.textAlign = align;
+      let v = String(s); if (maxW) while (c.measureText(v).width > maxW && v.length > 3) v = v.slice(0, -2).trimEnd() + '…';
+      c.fillText(v, x0, y0);
+    };
+    // fon va sarlavha
+    c.fillStyle = '#f6f3ea'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#8f0a3f'; c.fillRect(0, 0, W, HERO);
+    c.save(); c.beginPath(); c.rect(0, 0, W, HERO); c.clip();
+    c.fillStyle = '#9c1e4b'; rr(720, 0, 340, HERO, [130, 0, 0, 0]); c.fill();
+    c.textBaseline = 'alphabetic'; txt('NAJOT', 700, 78, `900 86px ${SL}`, 'rgba(120,0,40,.38)'); txt('TA’LIM', 700, 160, `900 86px ${SL}`, 'rgba(120,0,40,.38)'); c.textBaseline = 'middle';
+    c.restore();
+    c.textBaseline = 'alphabetic';
+    txt('Natijalar', 48, 118, `900 80px ${SL}`, '#fff');
+    c.textBaseline = 'middle';
+    txt(sinfLabel + ' · ' + n + " o'quvchi", 50, 164, `700 27px ${MS}`, '#fff', 'left', 640);
+    txt(fanlar.join(' · ') || 'Barcha fanlar', 50, 202, `500 19px ${MS}`, 'rgba(255,255,255,.95)', 'left', 640);
+    c.font = `800 17px ${MS}`; const pw = c.measureText(t.davr).width + 44;
+    c.fillStyle = '#fec064'; rr(50, 228, pw, 44, [22, 22, 22, 22]); c.fill();
+    txt(t.davr, 72, 251, `800 17px ${MS}`, '#2a1a10');
+    // gerb
+    const gx = 806, gy = 34, gw = 150, gh = 182;
+    c.beginPath(); c.moveTo(gx + 16, gy); c.lineTo(gx + gw - 16, gy); c.arcTo(gx + gw, gy, gx + gw, gy + 16, 16); c.lineTo(gx + gw, gy + gh * 0.7); c.lineTo(gx + gw / 2, gy + gh); c.lineTo(gx, gy + gh * 0.7); c.lineTo(gx, gy + 16); c.arcTo(gx, gy, gx + 16, gy, 16); c.closePath();
+    c.fillStyle = '#fec064'; c.fill();
+    txt('NAJOT', gx + gw / 2, gy + 50, `900 30px ${SL}`, '#8f0a3f', 'center');
+    txt('TA’LIM', gx + gw / 2, gy + 82, `900 30px ${SL}`, '#8f0a3f', 'center');
+    if ('letterSpacing' in c) c.letterSpacing = '3px';
+    txt('MAKTABI', gx + gw / 2, gy + 110, `800 11px ${MS}`, '#8f0a3f', 'center');
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    // jadval
+    const X = 36, TW = W - 72, k = order.length - 2, SW = 70, FW = k > 4 ? 92 : 108;
+    const NW = TW - SW - FW * k;
+    const colX = [X, X + SW, ...Array.from({ length: k }, (_, i) => X + SW + NW + FW * i)];
+    const CH = HH + rh * n;
+    c.save(); rr(X, TOP, TW, CH, [14, 14, 14, 14]); c.clip();
+    c.fillStyle = '#fff'; c.fillRect(X, TOP, TW, CH);
+    c.fillStyle = '#8f0a3f'; c.fillRect(X, TOP, TW, HH);
+    order.forEach((j, q) => {
+      const lab = j === ni ? 'F.I.Sh' : t.head[j];
+      if (q < 2) txt(lab, colX[q] + (q ? 0 : 22), TOP + HH / 2, `700 15px ${MS}`, '#fff');
+      else txt(lab, colX[q] + FW / 2, TOP + HH / 2, `700 ${k > 4 ? 13 : 15}px ${MS}`, '#fff', 'center', FW - 6);
+    });
+    const fs = Math.max(10, Math.min(21, rh * 0.42));
+    c.font = `600 ${fs}px ${MS}`; const maxName = Math.max(1, ...t.rows.map((r) => c.measureText(r[ni] || '').width));
+    const nfs = Math.max(fs * 0.72, fs * Math.min(1, (NW - 14) / maxName));
+    t.rows.forEach((r, i) => {
+      const y = TOP + HH + rh * i;
+      if (i % 2) { c.fillStyle = '#efece0'; c.fillRect(X, y, TW, rh); }
+      c.fillStyle = '#ece7da'; c.fillRect(X, y, TW, 1);
+      const cy = y + rh / 2 + 1;
+      order.forEach((j, q) => {
+        const v = r[j];
+        if (q === 0) return txt(v, colX[0] + 22, cy, `500 ${fs}px ${MS}`, '#333');
+        if (q === 1) return txt(v, colX[1], cy, `600 ${nfs}px ${MS}`, '#1f1f1f', 'left', NW - 10);
+        const nv = num(v), last = q === order.length - 1;
+        if (nv === null) return txt(v, colX[q] + FW / 2, cy, `500 ${Math.max(9, fs * 0.62)}px ${MS}`, '#8a8478', 'center', FW - 6);
+        txt(nv + '%', colX[q] + FW / 2, cy, `800 ${fs * 1.04}px ${MS}`, nv <= 55 ? '#c0392b' : last ? '#8f0a3f' : '#1f1f1f', 'center');
+      });
+    });
+    c.restore();
+    c.strokeStyle = '#e7e2d4'; c.lineWidth = 1; rr(X + 0.5, TOP + 0.5, TW - 1, CH - 1, [14, 14, 14, 14]); c.stroke();
+    // pastki chiziq
+    c.fillStyle = '#262626'; c.fillRect(0, H - FOOT, W, FOOT);
+    c.font = `700 16px ${MS}`; const dw = c.measureText(t.davr).width;
+    txt(t.davr, 36, H - FOOT / 2, `700 16px ${MS}`, '#fec064');
+    txt(" — Najot Ta'lim maktabi, 2026–2027 o'quv yili. 55% va pasti qizil rangda.", 36 + dw, H - FOOT / 2, `500 16px ${MS}`, '#eee', 'left', W - 72 - dw);
+    return cv;
+  };
+  box.querySelector('.jy-png').addEventListener('click', (e) => {
+    const b = e.currentTarget, t = grab(); window.__jyLast = t;
+    b.disabled = true; const lab = b.textContent; b.textContent = 'Tayyorlanmoqda…';
+    fontsReady().then(() => {
+      const cv = drawPng(t); window.__jyCanvas = cv;
+      cv.toBlob((blob) => { save(blob, fname(t) + '.png'); b.disabled = false; b.textContent = lab; }, 'image/png');
+    });
   });
 })();
 </script>
