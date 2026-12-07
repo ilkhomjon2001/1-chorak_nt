@@ -215,7 +215,7 @@
   <header class="cn-head" id="sarlavha">
     <div>
 <!--NOYABR--><div id="nv-davr" role="tablist" aria-label="Natijalar davri" style="display:inline-flex;gap:4px;padding:4px;margin-bottom:12px;border-radius:12px;background:#fff;border:1px solid var(--color-border-line)">
-  <button type="button" data-davr="chorak" aria-selected="true">I chorak natijalari</button><button type="button" data-davr="noyabr" aria-selected="false">Noyabr imtihoni</button></div>
+  <button type="button" data-davr="noyabr" aria-selected="false">Noyabr imtihoni</button><button type="button" data-davr="chorak" aria-selected="true">I chorak natijalari</button></div>
 <style>#nv-davr button{font:inherit;font-weight:700;font-size:.92rem;border:0;border-radius:9px;padding:8px 16px;cursor:pointer;background:transparent;color:var(--color-fg-muted)}
 #nv-davr button[aria-selected=true]{background:var(--brand);color:#fff} body.nv-noyabr #qayta,body.nv-noyabr #tutorlar,body.nv-noyabr #noyabr-tugma{display:none!important}
 #nv-davr-note{display:none;margin:6px 0 0;padding:8px 12px;border-radius:8px;background:var(--gold-soft,#fff3dc);font-size:.85rem} body.nv-noyabr #nv-davr-note{display:block}</style>
@@ -262,6 +262,9 @@
     window.__runAll();
   };
   document.querySelectorAll('#nv-davr button').forEach((b) => b.addEventListener('click', () => set(b.dataset.davr)));
+  // standart: eng so'nggi imtihon (Noyabr) ochiladi
+  const boot = (n = 0) => (window.__DATA && window.__runAll ? set('noyabr') : n < 100 && setTimeout(() => boot(n + 1), 50));
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => boot()); else boot();
 })();
 </script>
 <p id="nv-davr-note">Noyabr imtihoni: Ingliz tili va Informatika — interaktiv platforma (26–30 noyabr), Matematika — haftalik imtihon (Noyabr-1 va Noyabr-2 o'rtachasi), Ona tili — noyabr yakuniy bahosi. Ball — foiz. Testlar turli shaklda o'tgani uchun I chorak bilan solishtirishda buni hisobga oling.</p><!--/NOYABR-->
