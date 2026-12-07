@@ -1450,29 +1450,54 @@ ${risk.length ? `<table><colgroup>${sw.map((w) => `<col style="width:${w}%">`).j
 
   // ---------- PDF: A4 hisobot (sinflar bo'yicha guruhlangan) ----------
   box.querySelector('.jy-pdf').addEventListener('click', () => {
-    const t = grab(), title = fname(t), si = t.head.indexOf('Sinf');
-    const tone = (v, last) => { const nv = num(v); return nv === null ? 'na' : last ? 'avg' : nv >= 86 ? 'a5' : nv >= 71 ? 'a4' : nv >= 56 ? 'a3' : 'a2'; };
-    let i = 0, prev = null;
-    const body = t.rows.map((r) => {
-      const grp = si >= 0 && r[si] !== prev && t.scope !== r[si] ? `<tr class="grp"><td colspan="${t.head.length + 1}">${x(prev = r[si])} · ${t.rows.filter((y) => y[si] === r[si]).length} o'quvchi</td></tr>` : '';
-      return grp + `<tr><td class="c m">${++i}</td>${r.map((v, j) => `<td class="${j >= 2 ? 'c ' + tone(v, j === r.length - 1) : ''}">${x(v)}</td>`).join('')}</tr>`;
-    }).join('');
-    const sorted = si >= 0 && t.rows.every((r, k) => !k || ord(t.rows[k - 1][si], r[si]) <= 0);
-    const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>${x(title)}</title><style>
-      @page{size:A4;margin:13mm 11mm} body{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#1a1f2e;font-size:10.5px;margin:0}
-      header{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #8c1d40;padding-bottom:8px} header img{height:34px} header div{text-align:right;font-size:10px;color:#5c6170}
-      .gold{height:3px;background:#fec064;margin-bottom:12px} h1{font-size:17px;color:#8c1d40;margin:0 0 4px} p{margin:0 0 10px;color:#5c6170}
-      table{width:100%;border-collapse:collapse} th{background:#8c1d40;color:#fff;font-weight:600;padding:5px 6px;text-align:left;font-size:9.5px} td{padding:4px 6px;border-bottom:1px solid #e4e1da}
-      tr:nth-child(even) td{background:#faf9f6} .c{text-align:center} .m{color:#5c6170} th.c{text-align:center}
-      .a2{color:#b42318;font-weight:700} .a3{color:#b7791f;font-weight:700} .a4{color:#1a1f2e} .a5{color:#2e7d4f;font-weight:700} .avg{font-weight:800} .na{color:#5c6170;font-size:9px}
-      tr.grp td{background:#f6e8ec;color:#8c1d40;font-weight:700} thead{display:table-header-group} tr{break-inside:avoid}
-      .leg{margin-top:10px;font-size:9px;color:#5c6170} footer{margin-top:8px;font-size:9.5px;color:#5c6170;display:flex;justify-content:space-between}</style></head><body>
-      <header><img src="${window.__REPORT_LOGO || ''}" alt="Najot Ta'lim maktabi"><div>${x(t.davr)}<br>2026–2027 o'quv yili</div></header><div class="gold"></div>
-      <h1>${x(t.scope)}: o'quvchilar natijalari</h1>
-      <p>${x(t.davr)} · ${t.rows.length} o'quvchi · o'rtacha ball yuqoriga yaxlitlangan</p>
-      <table><thead><tr><th class="c">№</th>${t.head.map((h, j) => `<th class="${j >= 2 ? 'c' : ''}">${x(h)}</th>`).join('')}</tr></thead><tbody>${sorted ? body : body.replace(/<tr class="grp">.*?<\/tr>/g, '')}</tbody></table>
-      <div class="leg">Ranglar: yashil — 86–100 (a'lo), qora — 71–85 (yaxshi), sariq — 56–70 (qoniqarli), qizil — 0–55 (qoniqarsiz).</div>
-      <footer><span>Najot Ta'lim maktabi</span><span>${x(t.davr)}</span></footer></body></html>`;
+    const t = grab(), title = fname(t), si = t.head.indexOf('Sinf'), ni = t.head.indexOf("O'quvchi");
+    // ustunlar tartibi: Sinf, F.I.Sh, fanlar…, O'rtacha
+    const order = [si, ni, ...t.head.map((h, j) => j).filter((j) => j !== si && j !== ni)].filter((j) => j >= 0);
+    const fanlar = order.slice(2, -1).map((j) => t.head[j]);
+    const cls = [...new Set(t.rows.map((r) => r[si]))];
+    const sinfLabel = t.scope === 'Barcha sinflar' ? 'Barcha sinflar' : cls.length === 1 ? cls[0] + ' sinfi' : t.scope + ' sinflari';
+    const cell = (v, j, last) => {
+      if (j === si) return `<td class="s">${x(v)}</td>`;
+      if (j === ni) return `<td class="n">${x(v)}</td>`;
+      const nv = num(v);
+      if (nv === null) return `<td class="b na">${x(v)}</td>`;
+      return `<td class="b${last ? ' avg' : ''}${nv <= 55 ? ' lo' : ''}">${nv}%</td>`;
+    };
+    const body = t.rows.map((r) => `<tr>${order.map((j, k) => cell(r[j], j, k === order.length - 1)).join('')}</tr>`).join('');
+    const head = order.map((j) => `<th class="${j === si ? 's' : j === ni ? 'n' : 'b'}">${j === ni ? 'F.I.Sh' : x(t.head[j])}</th>`).join('');
+    const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>${x(title)}</title>
+      <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Roboto+Slab:wght@800;900&display=swap"><style>
+      @page{size:A4;margin:10mm 0 12mm} @page:first{margin-top:0}
+      *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+      html,body{margin:0;background:#f6f3ea} body{font-family:Montserrat,"Segoe UI",Arial,sans-serif;color:#1f1f1f}
+      .hero{position:relative;overflow:hidden;background:#8f0a3f;color:#fff;padding:34px 40px 30px;min-height:206px}
+      .hero::before{content:"";position:absolute;right:-60px;top:0;bottom:0;width:330px;background:#9c1e4b;border-radius:120px 0 0 0}
+      .hero::after{content:"NAJOT TA\\2019LIM";position:absolute;right:-20px;top:-8px;width:300px;font:900 64px/0.95 "Roboto Slab",Georgia,serif;color:rgba(120,0,40,.35)}
+      .hero h1{position:relative;z-index:1;margin:0;font:900 62px/1 "Roboto Slab",Georgia,serif;letter-spacing:-.01em}
+      .hero .l1{position:relative;z-index:1;margin:12px 0 0;font-weight:700;font-size:21px}
+      .hero .l2{position:relative;z-index:1;margin:8px 0 0;font-weight:500;font-size:15px;opacity:.95}
+      .pill{position:relative;z-index:1;display:inline-block;margin-top:16px;background:#fec064;color:#2a1a10;font-weight:800;font-size:13.5px;padding:8px 18px;border-radius:999px}
+      .shield{position:absolute;z-index:1;right:40px;top:30px;width:150px;height:176px;background:#fec064;clip-path:polygon(0 0,100% 0,100% 70%,50% 100%,0 70%);border-radius:16px 16px 0 0;text-align:center;padding-top:30px;color:#8f0a3f}
+      .shield b{display:block;font:900 25px/1.02 "Roboto Slab",Georgia,serif;letter-spacing:.01em} .shield small{display:block;margin-top:6px;font-weight:800;font-size:9.5px;letter-spacing:.18em}
+      main{padding:24px 28px 18px}
+      .card{background:#fff;border:1px solid #e7e2d4;border-radius:12px;overflow:hidden}
+      table{width:100%;border-collapse:collapse}
+      th{background:#8f0a3f;color:#fff;font-weight:700;font-size:11.5px;padding:12px 10px;text-align:left}
+      td{padding:9px 10px;font-size:13px;border-top:1px solid #f0ece0}
+      tbody tr:nth-child(even) td{background:#efece0}
+      th.s,td.s{width:62px;padding-left:20px} td.s{color:#333} td.n{font-weight:600}
+      th.b,td.b{text-align:center;width:68px;white-space:nowrap} td.b{font-weight:800;font-size:14px} td.avg{color:#8f0a3f} td.lo{color:#c0392b}
+      td.na{font-weight:500;font-size:10px;color:#8a8478}
+      thead{display:table-header-group} tr{break-inside:avoid}
+      footer{margin-top:20px;background:#262626;color:#eee;padding:16px 28px;font-size:12px;break-inside:avoid}
+      footer b{color:#fec064}</style></head><body>
+      <section class="hero"><h1>Natijalar</h1>
+        <p class="l1">${x(sinfLabel)} · ${t.rows.length} o'quvchi</p>
+        <p class="l2">${x(fanlar.join(' · ') || 'Barcha fanlar')}</p>
+        <span class="pill">${x(t.davr)}</span>
+        <div class="shield"><b>NAJOT<br>TA’LIM</b><small>MAKTABI</small></div></section>
+      <main><div class="card"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></main>
+      <footer><b>${x(t.davr)}</b> — Najot Ta'lim maktabi, 2026–2027 o'quv yili. O'rtacha ball yuqoriga yaxlitlangan; 55% va pasti qizil rangda.</footer></body></html>`;
     window.__jyLast = t;
     document.querySelectorAll('iframe.cn-print').forEach((f) => f.remove());
     const f = document.createElement('iframe'); f.className = 'cn-print'; f.setAttribute('aria-hidden', 'true');
@@ -1480,7 +1505,11 @@ ${risk.length ? `<table><colgroup>${sw.map((w) => `<col style="width:${w}%">`).j
     document.body.appendChild(f);
     const doc = f.contentDocument; doc.open(); doc.write(html); doc.close();
     const old = document.title;
-    setTimeout(() => { document.title = title; f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => { document.title = old; }, 1000); }, 300);
+    const go = () => { document.title = title; f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => { document.title = old; }, 1000); };
+    // shriftlar yuklanishini kutamiz (internet bo'lmasa — 2 soniyadan so'ng baribir chop etiladi)
+    let done = false; const once = () => { if (!done) { done = true; go(); } };
+    setTimeout(once, 2000);
+    setTimeout(() => { (doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve()).then(() => setTimeout(once, 150)); }, 300);
   });
 })();
 </script>
