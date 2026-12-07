@@ -1350,5 +1350,140 @@ ${risk.length ? `<table><colgroup>${sw.map((w) => `<col style="width:${w}%">`).j
   document.getElementById('cn-risk-pdf').addEventListener('click', () => window.__downloadRiskPdf());
   window.__runAll();
 </script>
+<!--JADVAL-YUKLASH-->
+<style>
+  #oquvchilar .jy-btns{display:inline-flex;gap:8px;flex-wrap:wrap}
+  #oquvchilar .jy-btns button{font:inherit;font-size:.88rem;font-weight:600;padding:7px 14px;border-radius:8px;border:0;cursor:pointer;color:#fff;background:var(--brand)}
+  #oquvchilar .jy-btns button.jy-xl{background:#1f6b3f} #oquvchilar .jy-btns button:hover{filter:brightness(1.12)}
+</style>
+<script>
+(() => {
+  const tools = document.querySelector('#oquvchilar .cn-tools');
+  if (!tools) return;
+  const box = document.createElement('span'); box.className = 'jy-btns';
+  box.innerHTML = '<button type="button" class="jy-xl">Excel yuklab olish</button><button type="button" class="jy-pdf">PDF yuklab olish</button>';
+  tools.appendChild(box);
+
+  const ord = (a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b);
+  // ekrandagi jadval: ko'rinib turgan ustunlar va qatorlar
+  const grab = () => {
+    const ths = [...document.querySelectorAll('#oquvchilar .cn-table thead th')].filter((th) => !th.hidden);
+    const head = ths.map((th) => th.textContent.trim());
+    const idx = ths.map((th) => [...th.parentNode.children].indexOf(th));
+    const rows = [...document.querySelectorAll('#oquvchilar .cn-table tbody tr')].map((tr) => idx.map((i) => (tr.children[i] ? tr.children[i].textContent.trim() : '')));
+    const si = head.indexOf('Sinf');
+    if (si >= 0) rows.sort((a, b) => ord(a[si], b[si]));  // sinf kesimida guruhlash (sinf ichidagi tartib saqlanadi)
+    const cls = window.CN && CN.sinflar.size ? [...CN.sinflar].sort(ord) : [];
+    const scope = !cls.length ? 'Barcha sinflar' : cls.length > 6 ? cls.length + ' ta sinf' : cls.join(', ');
+    const davr = (document.querySelector('.cn-title') || {}).textContent || 'I chorak natijalari';
+    return { head, rows, scope, davr: davr.trim() };
+  };
+  const num = (v) => (/^\d+(\.\d+)?$/.test(v) ? +v : null);
+  const fname = (t) => t.scope.replace(/[\\/:*?"<>|]+/g, ' ') + ' - ' + t.davr;
+
+  // ---------- Excel: kichik .xlsx yozuvchi (zip, siqilmagan) ----------
+  const enc = new TextEncoder();
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const zip = (files) => {
+    const parts = [], cen = []; let off = 0;
+    const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+    for (const [name, text] of files) {
+      const nb = enc.encode(name), db = enc.encode(text), c = crc32(db);
+      const loc = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(db.length), ...u32(db.length), ...u16(nb.length), ...u16(0)]);
+      parts.push(loc, nb, db);
+      cen.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(db.length), ...u32(db.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nb);
+      off += loc.length + nb.length + db.length;
+    }
+    const csize = cen.reduce((s, x) => s + x.length, 0);
+    const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(csize), ...u32(off), ...u16(0)]);
+    return new Blob([...parts, ...cen, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  };
+  const x = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const col = (i) => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; };
+  const xlsx = (t) => {
+    const head = ['№', ...t.head], n = head.length;
+    // uslublar: 0 oddiy, 1 sarlavha (oq, qalin, bordo fon), 2 nom (qalin katta), 3 izoh (kulrang), 4 raqam markazda, 5 past ball (qizil), 6 o'rtacha (qalin)
+    const cell = (r, c, v, s) => {
+      const ref = col(c) + r;
+      if (typeof v === 'number') return `<c r="${ref}" s="${s}"><v>${v}</v></c>`;
+      return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+    };
+    const fanCols = t.head.map((h, i) => i >= 2);
+    let rowsXml = `<row r="1">${cell(1, 0, t.davr + ' · ' + t.scope, 2)}</row>`;
+    rowsXml += `<row r="2">${cell(2, 0, "Najot Ta'lim maktabi · 2026–2027 o'quv yili · " + t.rows.length + " o'quvchi", 3)}</row>`;
+    rowsXml += `<row r="4">${head.map((h, c) => cell(4, c, h, 1)).join('')}</row>`;
+    t.rows.forEach((r, i) => {
+      const rr = 5 + i;
+      rowsXml += `<row r="${rr}">${cell(rr, 0, i + 1, 4)}${r.map((v, j) => {
+        const nv = fanCols[j] ? num(v) : null;
+        const last = j === r.length - 1;
+        return nv === null ? cell(rr, j + 1, v, fanCols[j] ? 4 : 0) : cell(rr, j + 1, nv, last ? 6 : nv <= 55 ? 5 : 4);
+      }).join('')}</row>`;
+    });
+    const widths = head.map((h, c) => c === 0 ? 5 : c === 1 ? 42 : c === 2 ? 8 : 13);
+    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>
+<sheetData>${rowsXml}</sheetData><autoFilter ref="A4:${col(n - 1)}${4 + t.rows.length}"/><pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+    const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="6"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF8C1D40"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF5C6170"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFB42318"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF8C1D40"/></patternFill></fill></fills>
+<borders count="2"><border/><border><left style="thin"><color rgb="FFE4E1DA"/></left><right style="thin"><color rgb="FFE4E1DA"/></right><top style="thin"><color rgb="FFE4E1DA"/></top><bottom style="thin"><color rgb="FFE4E1DA"/></bottom></border></borders>
+<cellStyleXfs count="1"><xf/></cellStyleXfs>
+<cellXfs count="7"><xf xfId="0" borderId="1" applyBorder="1"/><xf xfId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf xfId="0" fontId="2" applyFont="1"/><xf xfId="0" fontId="3" applyFont="1"/><xf xfId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf xfId="0" fontId="4" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf xfId="0" fontId="5" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+    const title = x(t.scope).slice(0, 31) || 'Natijalar';
+    return zip([
+      ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+      ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${title.replace(/[\[\]*?:\/\\]/g, ' ')}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${title.replace(/'/g, "''")}'!$A$4:$${col(n - 1)}$${4 + t.rows.length}</definedName></definedNames></workbook>`],
+      ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+      ['xl/worksheets/sheet1.xml', sheet],
+      ['xl/styles.xml', styles],
+    ]);
+  };
+  const save = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
+  box.querySelector('.jy-xl').addEventListener('click', () => { const t = grab(); window.__jyLast = t; save(xlsx(t), fname(t) + '.xlsx'); });
+
+  // ---------- PDF: A4 hisobot (sinflar bo'yicha guruhlangan) ----------
+  box.querySelector('.jy-pdf').addEventListener('click', () => {
+    const t = grab(), title = fname(t), si = t.head.indexOf('Sinf');
+    const tone = (v, last) => { const nv = num(v); return nv === null ? 'na' : last ? 'avg' : nv >= 86 ? 'a5' : nv >= 71 ? 'a4' : nv >= 56 ? 'a3' : 'a2'; };
+    let i = 0, prev = null;
+    const body = t.rows.map((r) => {
+      const grp = si >= 0 && r[si] !== prev && t.scope !== r[si] ? `<tr class="grp"><td colspan="${t.head.length + 1}">${x(prev = r[si])} · ${t.rows.filter((y) => y[si] === r[si]).length} o'quvchi</td></tr>` : '';
+      return grp + `<tr><td class="c m">${++i}</td>${r.map((v, j) => `<td class="${j >= 2 ? 'c ' + tone(v, j === r.length - 1) : ''}">${x(v)}</td>`).join('')}</tr>`;
+    }).join('');
+    const sorted = si >= 0 && t.rows.every((r, k) => !k || ord(t.rows[k - 1][si], r[si]) <= 0);
+    const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>${x(title)}</title><style>
+      @page{size:A4;margin:13mm 11mm} body{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#1a1f2e;font-size:10.5px;margin:0}
+      header{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #8c1d40;padding-bottom:8px} header img{height:34px} header div{text-align:right;font-size:10px;color:#5c6170}
+      .gold{height:3px;background:#fec064;margin-bottom:12px} h1{font-size:17px;color:#8c1d40;margin:0 0 4px} p{margin:0 0 10px;color:#5c6170}
+      table{width:100%;border-collapse:collapse} th{background:#8c1d40;color:#fff;font-weight:600;padding:5px 6px;text-align:left;font-size:9.5px} td{padding:4px 6px;border-bottom:1px solid #e4e1da}
+      tr:nth-child(even) td{background:#faf9f6} .c{text-align:center} .m{color:#5c6170} th.c{text-align:center}
+      .a2{color:#b42318;font-weight:700} .a3{color:#b7791f;font-weight:700} .a4{color:#1a1f2e} .a5{color:#2e7d4f;font-weight:700} .avg{font-weight:800} .na{color:#5c6170;font-size:9px}
+      tr.grp td{background:#f6e8ec;color:#8c1d40;font-weight:700} thead{display:table-header-group} tr{break-inside:avoid}
+      .leg{margin-top:10px;font-size:9px;color:#5c6170} footer{margin-top:8px;font-size:9.5px;color:#5c6170;display:flex;justify-content:space-between}</style></head><body>
+      <header><img src="${window.__REPORT_LOGO || ''}" alt="Najot Ta'lim maktabi"><div>${x(t.davr)}<br>2026–2027 o'quv yili</div></header><div class="gold"></div>
+      <h1>${x(t.scope)}: o'quvchilar natijalari</h1>
+      <p>${x(t.davr)} · ${t.rows.length} o'quvchi · o'rtacha ball yuqoriga yaxlitlangan</p>
+      <table><thead><tr><th class="c">№</th>${t.head.map((h, j) => `<th class="${j >= 2 ? 'c' : ''}">${x(h)}</th>`).join('')}</tr></thead><tbody>${sorted ? body : body.replace(/<tr class="grp">.*?<\/tr>/g, '')}</tbody></table>
+      <div class="leg">Ranglar: yashil — 86–100 (a'lo), qora — 71–85 (yaxshi), sariq — 56–70 (qoniqarli), qizil — 0–55 (qoniqarsiz).</div>
+      <footer><span>Najot Ta'lim maktabi</span><span>${x(t.davr)}</span></footer></body></html>`;
+    window.__jyLast = t;
+    document.querySelectorAll('iframe.cn-print').forEach((f) => f.remove());
+    const f = document.createElement('iframe'); f.className = 'cn-print'; f.setAttribute('aria-hidden', 'true');
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(f);
+    const doc = f.contentDocument; doc.open(); doc.write(html); doc.close();
+    const old = document.title;
+    setTimeout(() => { document.title = title; f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => { document.title = old; }, 1000); }, 300);
+  });
+})();
+</script>
+<!--/JADVAL-YUKLASH-->
 </body>
 </html>
